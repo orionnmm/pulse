@@ -3,26 +3,31 @@ package memory
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/orionnmm/pulse/internal/metrics"
 	gomem "github.com/shirou/gopsutil/v4/mem"
 )
 
-type Collector struct {
-	interval time.Time
-}
+type Collector struct{}
 
 func NewCollector() *Collector {
-	return &Collector{
-		interval: time.Second,
-	}
+	return &Collector{}
 }
 
 func (c *Collector) Collect(ctx context.Context) (metrics.Memory, error) {
 	memstat, err := gomem.VirtualMemoryWithContext(ctx)
 	if err != nil {
-		return metrics.Memory{}, fmt.Errorf("collect memory usage: %w", err)
+		return metrics.Memory{}, fmt.Errorf(
+			"collect memory usage: %w", err,
+		)
+	}
+
+	swapUsed := memstat.SwapTotal - memstat.SwapFree
+
+	var swapPercent float64
+	if memstat.SwapTotal > 0 {
+		swapPercent = float64(swapUsed) /
+			float64(memstat.SwapTotal) * 100
 	}
 
 	return metrics.Memory{
@@ -34,7 +39,7 @@ func (c *Collector) Collect(ctx context.Context) (metrics.Memory, error) {
 		CachedBytes:    memstat.Cached,
 		BuffersBytes:   memstat.Buffers,
 		SwapTotalBytes: memstat.SwapTotal,
-		SwapUsedBytes:  memstat.SwapTotal - memstat.SwapFree,
-		SwapPercent:    float64((memstat.SwapTotal-memstat.SwapFree)/memstat.SwapTotal) * 100,
+		SwapUsedBytes:  swapUsed,
+		SwapPercent:    swapPercent,
 	}, nil
 }

@@ -22,18 +22,18 @@ type CPU struct {
 	UsagePercent float64
 	CoreUsage    []float64
 
-	// UserPercent   float64 // App/user-space CPU %
-	// SystemPercent float64 // Kernel/OS CPU %
-	// IOWaitPercent float64 // Waiting on disk/network I/O %
-	// StealPercent  float64 // Hypervisor steal % (crucial on cloud VMs)
+	UserPercent   float64 // App/user-space CPU %
+	SystemPercent float64 // Kernel/OS CPU %
+	IOWaitPercent float64 // Waiting on disk/network I/O %
+	StealPercent  float64 // Hypervisor steal % (crucial on cloud VMs)
 
-	// // System queue & hardware info
-	// Load1         float64 // 1-minute load average
-	// Load5         float64 // 5-minute load average
-	// Load15        float64 // 15-minute load average
-	// LogicalCores  int     // Threads (e.g., runtime.NumCPU())
-	// PhysicalCores int     // Physical cores
-	// FrequencyMHz  float64 // Current clock speed
+	// System queue & hardware info
+	Load1         float64 // 1-minute load average
+	Load5         float64 // 5-minute load average
+	Load15        float64 // 15-minute load average
+	LogicalCores  int     // Threads (e.g., runtime.NumCPU())
+	PhysicalCores int     // Physical cores
+	FrequencyMHz  float64 // Current clock speed
 }
 
 type Memory struct {
@@ -76,18 +76,19 @@ type Disk struct {
 
 type Network struct {
 	// Your current fields (Interface & Bandwidth)
-	Interface              string  // NIC name (e.g., "eth0", "wlan0")
-	BytesSent              uint64  // Cumulative bytes transmitted
-	BytesReceived          uint64  // Cumulative bytes received
-	UploadBytesPerSecond   float64 // Live TX throughput (B/s)
-	DownloadBytesPerSecond float64 // Live RX throughput (B/s)
+	Interface     string // NIC name (e.g., "eth0", "wlan0")
+	BytesSent     uint64 // Cumulative bytes transmitted
+	BytesReceived uint64 // Cumulative bytes received
+	ErrorsIn      uint64 // Cumulative RX errors
+	ErrorsOut     uint64 // Cumulative TX errors
+	DropsIn       uint64 // Cumulative dropped incoming packets
+	DropsOut      uint64 // Cumulative dropped outgoing packets
+	IsUp          bool   // Interface link status (up/down)
 
-	// Packet rates & health
+	// packet rates & health
+	UploadBytesPerSecond     float64 // Live TX throughput (B/s)
+	DownloadBytesPerSecond   float64 // live rx throughput (b/s)
 	PacketsSentPerSecond     float64 // Live TX packets/sec
 	PacketsReceivedPerSecond float64 // Live RX packets/sec
-	ErrorsIn                 uint64  // Cumulative RX errors
-	ErrorsOut                uint64  // Cumulative TX errors
-	DropsIn                  uint64  // Cumulative dropped incoming packets
-	DropsOut                 uint64  // Cumulative dropped outgoing packets
-	IsUp                     bool    // Interface link status (up/down)
+
 }
