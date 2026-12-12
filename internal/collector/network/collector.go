@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orionnmm/pulse/internal/metrics"
@@ -12,6 +13,7 @@ import (
 )
 
 type Collector struct {
+	mu       sync.Mutex
 	prevIO   map[string]net.IOCountersStat
 	prevTime time.Time
 }
@@ -38,13 +40,16 @@ func (c *Collector) Collect(ctx context.Context) ([]metrics.Network, error) {
 		return []metrics.Network{}, fmt.Errorf("[ERROR]: net counters: %w", err)
 	}
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	now := time.Now()
 	elapsed := now.Sub(c.prevTime).Seconds()
 	var results []metrics.Network
-	var isUp bool
+
 	currMap := make(map[string]net.IOCountersStat, len(icounters))
 
 	for _, curr := range icounters {
+		isUp := false
 		currMap[curr.Name] = curr
 
 		// skip virtual container bridges/veth pairs to keep the TUI focused
@@ -83,7 +88,7 @@ func (c *Collector) Collect(ctx context.Context) ([]metrics.Network, error) {
 				n.PacketsSentPerSecond = float64(curr.PacketsSent-prev.PacketsSent) / elapsed
 			}
 			if curr.PacketsRecv >= prev.PacketsRecv {
-				n.PacketsReceivedPerSecond = float64(curr.BytesRecv-prev.BytesRecv) / elapsed
+				n.PacketsReceivedPerSecond = float64(curr.PacketsRecv-prev.PacketsRecv) / elapsed
 			}
 		}
 

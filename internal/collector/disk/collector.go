@@ -6,6 +6,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orionnmm/pulse/internal/metrics"
@@ -13,6 +14,7 @@ import (
 )
 
 type Collector struct {
+	mu       sync.Mutex
 	prevIO   map[string]godisk.IOCountersStat
 	prevTime time.Time
 }
@@ -32,11 +34,13 @@ func (c *Collector) Collect(ctx context.Context) ([]metrics.Disk, error) {
 
 	ioCounters, err := godisk.IOCounters()
 	if err != nil {
-		log.Printf("[WARN] I/O counters : %w", err)
+		log.Printf("[WARN] I/O counters : %v", err)
 		// Some containers/OSes restrict diskstats; continue with capacity data
 		ioCounters = make(map[string]godisk.IOCountersStat)
 	}
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	now := time.Now()
 	elapsed := now.Sub(c.prevTime).Seconds()
 	var results []metrics.Disk

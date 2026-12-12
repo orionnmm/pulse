@@ -13,7 +13,7 @@ import (
 * `Errors` contains failures identified by collector name.
  */
 type CollectionResult struct {
-	Metrics     metrics.SystemMatrics
+	Metrics     metrics.SystemMetrics
 	Errors      map[string]error
 	CollectedAt time.Time
 }

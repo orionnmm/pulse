@@ -135,6 +135,7 @@ func (a *Agent) Collect(ctx context.Context) CollectionResult {
 			recordErrors("system info", err)
 			return
 		}
+		value.Timestamp = collectedAt
 		result.Metrics.SystemInfo = value
 	}()
 
