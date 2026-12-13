@@ -1,7 +1,8 @@
 # PULSE
 
-<p align="center">
-  <img src="docs/assets/pulse-banner.jpg" alt="PULSE — System Observability" width="100%" />
+<p style="display: flex;" align="center">
+  <img src="docs/assets/pulse-banner.png" alt="PULSE — System Observability" width="100%" />
+  <!-- <img src="docs/assets/pulse-system-banner.png" alt="PULSE — System Observability" width="100%" /> -->
 </p>
 
 <p align="center">
@@ -104,7 +105,7 @@ flowchart TB
         end
 
         subgraph CORE["Metrics Collection"]
-            D[Collector Manager]
+            D[Agent Collector Manager]
 
             E[CPU Collector]
             F[Memory Collector]
