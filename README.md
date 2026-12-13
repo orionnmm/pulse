@@ -50,6 +50,20 @@ The current architecture combines the TUI and metric collectors in a single appl
 
 ## Installation
 
+### Curl
+```bash
+curl -fsSL https://raw.githubusercontent.com/orionnmm/pulse/main/install.sh | sh
+```
+
+### Alternative: Download, inspect, then install
+```bash
+curl -fsSLO https://raw.githubusercontent.com/orionnmm/pulse/main/install.sh
+
+less install.sh
+
+sh install.sh
+```
+
 ### Homebrew (macOS)
 
 ```bash

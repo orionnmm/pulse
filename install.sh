@@ -238,6 +238,9 @@ INSTALLED_VERSION="$(
     "$INSTALL_DIR/$BINARY_NAME" --version 2>&1
 )" || error "PULSE installed, but version verification failed"
 
+[ -n "$INSTALLED_VERSION" ] ||
+    error "PULSE version command returned empty output"
+
 # --------------------------------------------------
 # 13. Installation summary
 # --------------------------------------------------
