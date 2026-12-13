@@ -21,9 +21,11 @@ func (c *Collector) Collect(ctx context.Context) (metrics.SystemInfo, error) {
 	}
 
 	return metrics.SystemInfo{
-		Hostname: info.Hostname,
-		OS:       info.OS,
-		Platform: info.Platform,
-		Uptime:   info.Uptime,
+		Hostname:        info.Hostname,
+		OS:              info.OS,
+		Distribution:    info.Platform,
+		Platform:        info.Platform,
+		PlatformVersion: info.PlatformVersion,
+		Uptime:          info.Uptime,
 	}, nil
 }

@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"embed"
 	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/orionnmm/pulse/internal/metrics"
 )
 
@@ -102,71 +104,212 @@ func (m Model) renderPage() string {
 
 func (m Model) homePage() string {
 	s := m.metrics
-	var b strings.Builder
-	b.WriteString(sectionStyle.Render("SYSTEM OVERVIEW"))
-	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("%s  %s  •  Uptime: %s\n\n",
-		s.SystemInfo.Hostname, s.SystemInfo.Platform, formatUptime(s.SystemInfo.Uptime)))
+	// var b strings.Builder
 
-	b.WriteString(panel("CPU", fmt.Sprintf(
-		"%s  %.1f%%\n%s\nLoad: %.2f / %.2f / %.2f\nCores: %d logical / %d physical",
-		"Usage", s.CPU.UsagePercent, sparkline(m.cpuHistory),
+	// PULSE logo
+	logo := titleStyle.Render(systemLogo("pulse", "pulse"))
+
+	// System overview
+	overview := sectionStyle.Render("SYSTEM OVERVIEW") + "\n" +
+		fmt.Sprintf("%s  %s  •  Uptime: %s",
+			s.SystemInfo.Hostname,
+			s.SystemInfo.Platform,
+			formatUptime(s.SystemInfo.Uptime),
+		)
+
+	// Metric panels
+	cpu := panel("CPU", fmt.Sprintf(
+		"Usage: %.1f%%\n%s\nLoad: %.2f / %.2f / %.2f\nCores: %d logical / %d physical",
+		s.CPU.UsagePercent,
+		sparkline(m.cpuHistory),
 		s.CPU.Load1, s.CPU.Load5, s.CPU.Load15,
-		s.CPU.LogicalCores, s.CPU.PhysicalCores), 44))
-	b.WriteString("\n")
-	b.WriteString(panel("MEMORY", fmt.Sprintf(
+		s.CPU.LogicalCores, s.CPU.PhysicalCores,
+	), 40)
+
+	memory := panel("MEMORY", fmt.Sprintf(
 		"Usage: %.1f%%\n%s\nUsed: %s / Total: %s\nAvailable: %s",
-		s.Memory.UsagePercent, sparkline(m.memoryHistory),
-		bytesHuman(s.Memory.UsedBytes), bytesHuman(s.Memory.TotalBytes),
-		bytesHuman(s.Memory.AvailableBytes)), 44))
-	b.WriteString("\n")
-	b.WriteString(panel("DISK", fmt.Sprintf(
+		s.Memory.UsagePercent,
+		sparkline(m.memoryHistory),
+		bytesHuman(s.Memory.UsedBytes),
+		bytesHuman(s.Memory.TotalBytes),
+		bytesHuman(s.Memory.AvailableBytes),
+	), 40)
+
+	disk := panel("DISK", fmt.Sprintf(
 		"Volumes: %d\nAverage capacity used: %.1f%%\n%s\nPress 4 for mountpoint details",
-		len(s.Disks), averageDiskUsage(s.Disks), sparkline(m.diskHistory)), 44))
-	b.WriteString("\n")
-	b.WriteString(panel("NETWORK", fmt.Sprintf(
+		len(s.Disks),
+		averageDiskUsage(s.Disks),
+		sparkline(m.diskHistory),
+	), 40)
+
+	network := panel("NETWORK", fmt.Sprintf(
 		"Interfaces: %d\nDownload: %s/s\nUpload: %s/s\n%s",
-		len(s.Networks), rateHuman(totalDownload(s.Networks)),
+		len(s.Networks),
+		rateHuman(totalDownload(s.Networks)),
 		rateHuman(totalUpload(s.Networks)),
-		sparkline(m.downloadHistory)), 44))
-	b.WriteString("\n")
-	b.WriteString(mutedStyle.Render("Choose a resource page with keys 2–6 for detailed metrics and history."))
-	return b.String()
+		sparkline(m.downloadHistory),
+	), 40)
+
+	// Two-column layout
+	gap := "    "
+
+	topRow := lipgloss.JoinHorizontal(
+		lipgloss.Top,
+		cpu,
+		gap,
+		memory,
+	)
+
+	bottomRow := lipgloss.JoinHorizontal(
+		lipgloss.Top,
+		disk,
+		gap,
+		network,
+	)
+
+	grid := lipgloss.JoinVertical(
+		lipgloss.Left,
+		topRow,
+		"",
+		bottomRow,
+	)
+
+	content := lipgloss.JoinVertical(
+		lipgloss.Center,
+		logo,
+		"",
+		overview,
+		"",
+		grid,
+		"",
+		mutedStyle.Render("Choose a resource page with keys 2–6 for detailed metrics and history."),
+	)
+
+	// Center horizontally and vertically
+	contentWidth := lipgloss.Width(content)
+	// contentHeight := lipgloss.Height(content)
+
+	if m.width < contentWidth+4 {
+		// Narrow terminal: stack panels vertically
+		topRow = lipgloss.JoinVertical(lipgloss.Left, cpu, "", memory)
+		bottomRow = lipgloss.JoinVertical(lipgloss.Left, disk, "", network)
+
+		grid = lipgloss.JoinVertical(
+			lipgloss.Left,
+			topRow,
+			"",
+			bottomRow,
+		)
+
+		content = lipgloss.JoinVertical(
+			lipgloss.Center,
+			logo,
+			"",
+			overview,
+			"",
+			grid,
+			"",
+			mutedStyle.Render("Choose a resource page with keys 2–6 for detailed metrics and history."),
+		)
+
+		contentWidth = lipgloss.Width(content)
+		// contentHeight = lipgloss.Height(content)
+	}
+
+	// left := maxInt(0, (m.width-contentWidth)/2)
+	// top := maxInt(0, (m.height-contentHeight)/2)
+
+	return lipgloss.Place(
+		m.width,
+		m.height,
+		lipgloss.Center,
+		lipgloss.Center,
+		content,
+		lipgloss.WithWhitespaceChars(" "),
+		lipgloss.WithWhitespaceForeground(lipgloss.Color("0")),
+	)
 }
 
 func (m Model) cpuPage() string {
 	c := m.metrics.CPU
 	var b strings.Builder
+
 	b.WriteString(sectionStyle.Render("CPU DETAILS"))
 	b.WriteString("\n\n")
-	b.WriteString(fmt.Sprintf("Overall usage: %.2f%%\n%s\n\n", c.UsagePercent, sparkline(m.cpuHistory)))
-	b.WriteString(fmt.Sprintf("User: %.2f%%   System: %.2f%%   I/O wait: %.2f%%   Steal: %.2f%%\n",
-		c.UserPercent, c.SystemPercent, c.IOWaitPercent, c.StealPercent))
-	b.WriteString(fmt.Sprintf("Load average: %.2f  %.2f  %.2f\n", c.Load1, c.Load5, c.Load15))
-	b.WriteString(fmt.Sprintf("Logical cores: %d   Physical cores: %d   Frequency: %.0f MHz\n\n",
-		c.LogicalCores, c.PhysicalCores, c.FrequencyMHz))
+
+	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
+		keyStyle.Render("Overall Usage"), c.UsagePercent))
+	b.WriteString(sparkline(m.cpuHistory))
+	b.WriteString("\n\n")
+
+	b.WriteString(fmt.Sprintf("%s: %.2f%%   %s: %.2f%%   %s: %.2f%%   %s: %.2f%%\n",
+		keyStyle.Render("User"), c.UserPercent,
+		keyStyle.Render("System"), c.SystemPercent,
+		keyStyle.Render("I/O Wait"), c.IOWaitPercent,
+		keyStyle.Render("Steal"), c.StealPercent))
+
+	b.WriteString(fmt.Sprintf("%s: %.2f / %.2f / %.2f\n",
+		keyStyle.Render("Load Average"), c.Load1, c.Load5, c.Load15))
+
+	b.WriteString(fmt.Sprintf("%s: %d   %s: %d   %s: %.0f MHz\n\n",
+		keyStyle.Render("Logical Cores"), c.LogicalCores,
+		keyStyle.Render("Physical Cores"), c.PhysicalCores,
+		keyStyle.Render("Frequency"), c.FrequencyMHz))
+
 	b.WriteString(sectionStyle.Render("PER-CORE USAGE"))
 	b.WriteString("\n")
+
 	for i, usage := range c.CoreUsage {
-		b.WriteString(fmt.Sprintf("Core %02d  %6.2f%%  %s\n", i, usage, bar(usage, 30)))
+		b.WriteString(fmt.Sprintf("%s %02d  %6.2f%%  %s\n",
+			keyStyle.Render("Core"), i, usage, bar(usage, 30)))
 	}
+
 	return b.String()
 }
 
 func (m Model) memoryPage() string {
 	x := m.metrics.Memory
 	var b strings.Builder
+
 	b.WriteString(sectionStyle.Render("MEMORY DETAILS"))
 	b.WriteString("\n\n")
-	b.WriteString(fmt.Sprintf("RAM usage: %.2f%%\n%s\n\n", x.UsagePercent, sparkline(m.memoryHistory)))
-	b.WriteString(fmt.Sprintf("Total:      %s\nUsed:       %s\nAvailable:  %s\nFree:       %s\nCached:     %s\nBuffers:    %s\n",
-		bytesHuman(x.TotalBytes), bytesHuman(x.UsedBytes), bytesHuman(x.AvailableBytes),
-		bytesHuman(x.FreeBytes), bytesHuman(x.CachedBytes), bytesHuman(x.BuffersBytes)))
+
+	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
+		keyStyle.Render("RAM Usage"), x.UsagePercent))
+	b.WriteString(sparkline(m.memoryHistory))
+	b.WriteString("\n\n")
+
+	b.WriteString(fmt.Sprintf("%s:      %s\n",
+		keyStyle.Render("Total"), bytesHuman(x.TotalBytes)))
+
+	b.WriteString(fmt.Sprintf("%s:       %s\n",
+		keyStyle.Render("Used"), bytesHuman(x.UsedBytes)))
+
+	b.WriteString(fmt.Sprintf("%s:  %s\n",
+		keyStyle.Render("Available"), bytesHuman(x.AvailableBytes)))
+
+	b.WriteString(fmt.Sprintf("%s:       %s\n",
+		keyStyle.Render("Free"), bytesHuman(x.FreeBytes)))
+
+	b.WriteString(fmt.Sprintf("%s:     %s\n",
+		keyStyle.Render("Cached"), bytesHuman(x.CachedBytes)))
+
+	b.WriteString(fmt.Sprintf("%s:    %s\n",
+		keyStyle.Render("Buffers"), bytesHuman(x.BuffersBytes)))
+
 	b.WriteString("\n")
 	b.WriteString(sectionStyle.Render("SWAP"))
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("Total: %s\nUsed: %s\nUsage: %.2f%%\n",
-		bytesHuman(x.SwapTotalBytes), bytesHuman(x.SwapUsedBytes), x.SwapPercent))
+
+	b.WriteString(fmt.Sprintf("%s: %s\n",
+		keyStyle.Render("Total"), bytesHuman(x.SwapTotalBytes)))
+
+	b.WriteString(fmt.Sprintf("%s: %s\n",
+		keyStyle.Render("Used"), bytesHuman(x.SwapUsedBytes)))
+
+	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
+		keyStyle.Render("Usage"), x.SwapPercent))
+
 	return b.String()
 }
 
@@ -174,87 +317,222 @@ func (m Model) diskPage() string {
 	var b strings.Builder
 	b.WriteString(sectionStyle.Render("DISK VOLUMES"))
 	b.WriteString("\n")
+
 	if len(m.metrics.Disks) == 0 {
 		return b.String() + "No disk metrics available."
 	}
+
 	for i, d := range m.metrics.Disks {
-		marker := " "
+		marker := "  "
+
+		line := fmt.Sprintf("%-24s %6.2f%%  %s / %s",
+			truncate(d.Mountpoint, 24),
+			d.UsagePercent,
+			bytesHuman(d.UsedBytes),
+			bytesHuman(d.TotalBytes),
+		)
+
 		if i == m.selectedDisk {
-			marker = ">"
+			marker = "> "
+			line = selectedItemStyle.Width(m.width - 2).Render(line)
 		}
-		b.WriteString(fmt.Sprintf("%s %-24s %6.2f%%  %s / %s\n",
-			marker, truncate(d.Mountpoint, 24), d.UsagePercent,
-			bytesHuman(d.UsedBytes), bytesHuman(d.TotalBytes)))
+
+		b.WriteString(marker + line + "\n")
 	}
+
 	if m.selectedDisk >= 0 && m.selectedDisk < len(m.metrics.Disks) {
 		d := m.metrics.Disks[m.selectedDisk]
+
 		b.WriteString("\n")
 		b.WriteString(sectionStyle.Render("SELECTED VOLUME"))
 		b.WriteString("\n")
-		b.WriteString(fmt.Sprintf("Device: %s\nMountpoint: %s\nFilesystem: %s\n",
-			d.Device, d.Mountpoint, d.Filesystem))
-		b.WriteString(fmt.Sprintf("Total: %s\nUsed: %s\nAvailable: %s\nUsage: %.2f%%\n",
-			bytesHuman(d.TotalBytes), bytesHuman(d.UsedBytes),
-			bytesHuman(d.AvailableBytes), d.UsagePercent))
-		b.WriteString(fmt.Sprintf("Read: %.2f B/s   Write: %.2f B/s\n",
-			d.ReadBytesPerSecond, d.WriteBytesPerSecond))
-		b.WriteString(fmt.Sprintf("Read IOPS: %.2f   Write IOPS: %.2f\n",
-			d.ReadOpsPerSecond, d.WriteOpsPerSecond))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Device"), d.Device))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Mountpoint"), d.Mountpoint))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Filesystem"), d.Filesystem))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Total"), bytesHuman(d.TotalBytes)))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Used"), bytesHuman(d.UsedBytes)))
+
+		b.WriteString(fmt.Sprintf("%s: %s\n",
+			keyStyle.Render("Available"), bytesHuman(d.AvailableBytes)))
+
+		b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
+			keyStyle.Render("Usage"), d.UsagePercent))
+
+		b.WriteString(fmt.Sprintf("%s: %.2f B/s   %s: %.2f B/s\n",
+			keyStyle.Render("Read"), d.ReadBytesPerSecond,
+			keyStyle.Render("Write"), d.WriteBytesPerSecond))
+
+		b.WriteString(fmt.Sprintf("%s: %.2f   %s: %.2f\n",
+			keyStyle.Render("Read IOPS"), d.ReadOpsPerSecond,
+			keyStyle.Render("Write IOPS"), d.WriteOpsPerSecond))
 	}
-	b.WriteString("\nUse ↑/↓ to select a volume.")
+
+	b.WriteString("\n")
+	b.WriteString(mutedStyle.Render("Use ↑/↓ to select a volume."))
+
 	return b.String()
 }
 
 func (m Model) networkPage() string {
 	var b strings.Builder
 	ns := m.metrics.Networks
+
 	b.WriteString(sectionStyle.Render("NETWORK INTERFACES"))
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("Total download: %s/s    Total upload: %s/s\n\n",
-		rateHuman(totalDownload(ns)), rateHuman(totalUpload(ns))))
-	b.WriteString("  INTERFACE       DOWNLOAD       UPLOAD       STATUS\n")
+
+	b.WriteString(fmt.Sprintf("%s: %s/s    %s: %s/s\n\n",
+		keyStyle.Render("Total Download"), rateHuman(totalDownload(ns)),
+		keyStyle.Render("Total Upload"), rateHuman(totalUpload(ns))))
+
+	b.WriteString(fmt.Sprintf("  %-14s %-14s %-14s %s\n",
+		keyStyle.Render("INTERFACE"),
+		keyStyle.Render("DOWNLOAD"),
+		keyStyle.Render("UPLOAD"),
+		keyStyle.Render("STATUS")))
+
 	for i, n := range ns {
-		marker := " "
+		marker := "  "
 		if i == m.selectedNetwork {
-			marker = ">"
+			marker = "> "
 		}
+
 		status := "DOWN"
 		if n.IsUp {
 			status = "UP"
 		}
-		b.WriteString(fmt.Sprintf("%s %-14s %-14s %-12s %s\n",
-			marker, n.Interface, rateHuman(n.DownloadBytesPerSecond),
-			rateHuman(n.UploadBytesPerSecond), status))
+
+		line := fmt.Sprintf("%-14s %-14s %-14s %s",
+			n.Interface,
+			rateHuman(n.DownloadBytesPerSecond),
+			rateHuman(n.UploadBytesPerSecond),
+			status)
+
+		if i == m.selectedNetwork {
+			line = selectedItemStyle.Width(m.width - 2).Render(line)
+		}
+
+		b.WriteString(marker + line + "\n")
 	}
+
 	if m.selectedNetwork >= 0 && m.selectedNetwork < len(ns) {
 		n := ns[m.selectedNetwork]
+
 		b.WriteString("\n")
 		b.WriteString(sectionStyle.Render("SELECTED INTERFACE"))
 		b.WriteString("\n")
-		b.WriteString(fmt.Sprintf("Name: %s   Status: %t\n", n.Interface, n.IsUp))
-		b.WriteString(fmt.Sprintf("Bytes received: %s   Bytes sent: %s\n",
-			bytesHuman(n.BytesReceived), bytesHuman(n.BytesSent)))
-		b.WriteString(fmt.Sprintf("Download: %s/s   Upload: %s/s\n",
-			rateHuman(n.DownloadBytesPerSecond), rateHuman(n.UploadBytesPerSecond)))
-		b.WriteString(fmt.Sprintf("Packets received/s: %.2f   Packets sent/s: %.2f\n",
-			n.PacketsReceivedPerSecond, n.PacketsSentPerSecond))
-		b.WriteString(fmt.Sprintf("Errors in/out: %d / %d   Drops in/out: %d / %d\n",
-			n.ErrorsIn, n.ErrorsOut, n.DropsIn, n.DropsOut))
+
+		b.WriteString(fmt.Sprintf("%s: %s   %s: %t\n",
+			keyStyle.Render("Name"), n.Interface,
+			keyStyle.Render("Status"), n.IsUp))
+
+		b.WriteString(fmt.Sprintf("%s: %s   %s: %s\n",
+			keyStyle.Render("Bytes Received"), bytesHuman(n.BytesReceived),
+			keyStyle.Render("Bytes Sent"), bytesHuman(n.BytesSent)))
+
+		b.WriteString(fmt.Sprintf("%s: %s/s   %s: %s/s\n",
+			keyStyle.Render("Download"), rateHuman(n.DownloadBytesPerSecond),
+			keyStyle.Render("Upload"), rateHuman(n.UploadBytesPerSecond)))
+
+		b.WriteString(fmt.Sprintf("%s: %.2f   %s: %.2f\n",
+			keyStyle.Render("Packets Received/s"), n.PacketsReceivedPerSecond,
+			keyStyle.Render("Packets Sent/s"), n.PacketsSentPerSecond))
+
+		b.WriteString(fmt.Sprintf("%s: %d / %d   %s: %d / %d\n",
+			keyStyle.Render("Errors In/Out"), n.ErrorsIn, n.ErrorsOut,
+			keyStyle.Render("Drops In/Out"), n.DropsIn, n.DropsOut))
 	}
+
 	b.WriteString("\n")
-	b.WriteString(sectionStyle.Render("TRAFFIC HISTORY (aggregate)"))
-	b.WriteString("\nDownload KB/s  " + sparkline(m.downloadHistory) + "\n")
-	b.WriteString("Upload KB/s    " + sparkline(m.uploadHistory) + "\n")
+	b.WriteString(sectionStyle.Render("TRAFFIC HISTORY (AGGREGATE)"))
+	b.WriteString("\n")
+
+	b.WriteString(keyStyle.Render("Download KB/s") + "  " +
+		sparkline(m.downloadHistory) + "\n")
+
+	b.WriteString(keyStyle.Render("Upload KB/s") + "    " +
+		sparkline(m.uploadHistory) + "\n")
+
+	b.WriteString("\n")
 	b.WriteString(mutedStyle.Render("Use ↑/↓ to select an interface."))
+
 	return b.String()
 }
 
 func (m Model) systemPage() string {
 	s := m.metrics.SystemInfo
+
+	logo := systemLogo(s.OS, s.Distribution)
+
+	logoStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("39")).
+		Bold(true)
+
+	logo = logoStyle.Render(logo)
+
+	var info strings.Builder
+
+	info.WriteString(titleStyle.Render(s.Hostname))
+	info.WriteString("\n")
+	info.WriteString(mutedStyle.Render(strings.Repeat("─", 30)))
+	info.WriteString("\n\n")
+
+	rows := []struct {
+		key   string
+		value string
+	}{
+		{"OS", s.OS},
+		{"Platform", s.Platform},
+		{"Version", s.PlatformVersion},
+		{"Hostname", s.Hostname},
+		{"Uptime", formatUptime(s.Uptime)},
+		{"Collected", s.Timestamp.Format("2006-01-02 15:04:05")},
+	}
+
+	for _, row := range rows {
+		info.WriteString(fmt.Sprintf(
+			"%-12s %s\n",
+			keyStyle.Render(row.key),
+			row.value,
+		))
+	}
+
+	info.WriteString("\n")
+	info.WriteString(sectionStyle.Render("PULSE"))
+	info.WriteString("\n")
+	info.WriteString(fmt.Sprintf(
+		"%s %s\n",
+		keyStyle.Render("Version"),
+		"1.0.0",
+	))
+
+	// Responsive layout
+	if m.width >= 85 {
+		return sectionStyle.Render("SYSTEM INFORMATION") + "\n\n" +
+			lipgloss.JoinHorizontal(
+				lipgloss.Top,
+				logo,
+				"    ",
+				info.String(),
+			)
+	}
+
 	return sectionStyle.Render("SYSTEM INFORMATION") + "\n\n" +
-		fmt.Sprintf("Hostname:  %s\nOS:        %s\nPlatform:  %s\nUptime:    %s\nCollected: %s\n",
-			s.Hostname, s.OS, s.Platform, formatUptime(s.Uptime),
-			s.Timestamp.Format("2006-01-02 15:04:05"))
+		lipgloss.JoinVertical(
+			lipgloss.Left,
+			logo,
+			"",
+			info.String(),
+		)
 }
 
 func panel(title, body string, width int) string {
@@ -376,6 +654,54 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+//go:embed logos/*.txt
+var logoFiles embed.FS
+
+func systemLogo(osName, distro string) string {
+	osName = strings.ToLower(osName)
+	distro = strings.ToLower(distro)
+
+	filename := "logos/pulse.txt"
+
+	switch {
+	case strings.Contains(osName, "darwin"),
+		strings.Contains(osName, "mac"):
+		filename = "logos/macos.txt"
+
+	case distro == "ubuntu":
+		filename = "logos/ubuntu.txt"
+
+	case distro == "debian":
+		filename = "logos/debian.txt"
+
+	case distro == "arch":
+		filename = "logos/arch.txt"
+
+	case distro == "fedora":
+		filename = "logos/fedora.txt"
+
+	case distro == "kali":
+		filename = "logos/kali.txt"
+
+	case strings.Contains(osName, "windows"):
+		filename = "logos/windows.txt"
+
+	case strings.Contains(osName, "linux"):
+		filename = "logos/pulse.txt"
+	}
+
+	data, err := logoFiles.ReadFile(filename)
+	if err != nil {
+		data, err = logoFiles.ReadFile("logos/pulse.txt")
+	}
+
+	if err != nil {
+		return "PULSE"
+	}
+
+	return strings.TrimSpace(string(data))
 }
 
 // Keep the terminal model compatible with the standard Bubble Tea v1 API.

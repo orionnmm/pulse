@@ -11,11 +11,13 @@ type SystemMetrics struct {
 }
 
 type SystemInfo struct {
-	Hostname  string
-	OS        string
-	Platform  string
-	Uptime    uint64
-	Timestamp time.Time
+	Hostname        string
+	Distribution    string
+	OS              string
+	Platform        string
+	PlatformVersion string
+	Uptime          uint64
+	Timestamp       time.Time
 }
 
 type CPU struct {
