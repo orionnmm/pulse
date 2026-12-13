@@ -1,10 +1,11 @@
-
 #!/bin/sh
 
 set -eu
 
+# ==================================================
 # PULSE Installer
 # Repository: https://github.com/orionnmm/pulse
+# ==================================================
 
 REPO="orionnmm/pulse"
 BINARY_NAME="pulse"
@@ -23,7 +24,7 @@ error() {
 # 1. Check dependencies
 # --------------------------------------------------
 
-for cmd in curl tar awk grep tr uname install; do
+for cmd in curl tar awk grep tr uname install mktemp rm mkdir; do
     command -v "$cmd" >/dev/null 2>&1 ||
         error "Required command not found: $cmd"
 done
@@ -84,13 +85,13 @@ case "$VERSION" in
         ;;
 esac
 
+VERSION_NUMBER="${VERSION#v}"
+
 info "Latest PULSE version: $VERSION"
 
 # --------------------------------------------------
 # 5. Construct release asset names
 # --------------------------------------------------
-
-VERSION_NUMBER="${VERSION#v}"
 
 ARCHIVE="${BINARY_NAME}_${VERSION_NUMBER}_${OS}_${ARCH}.tar.gz"
 
@@ -110,7 +111,7 @@ cleanup() {
     rm -rf "$TMP_DIR"
 }
 
-trap cleanup EXIT
+trap cleanup 0
 trap 'exit 1' HUP INT TERM
 
 # --------------------------------------------------
@@ -182,14 +183,15 @@ info "SHA-256 checksum verified successfully"
 
 info "Validating release archive..."
 
-tar -tzf "$TMP_DIR/$ARCHIVE" > "$TMP_DIR/archive-files.txt" ||
+tar -tzf "$TMP_DIR/$ARCHIVE" \
+    > "$TMP_DIR/archive-files.txt" ||
     error "Invalid release archive"
 
 grep -Fxq "$BINARY_NAME" "$TMP_DIR/archive-files.txt" ||
     error "PULSE executable not found in archive root"
 
 # --------------------------------------------------
-# 10. Extract archive
+# 10. Extract executable
 # --------------------------------------------------
 
 info "Extracting PULSE..."
@@ -217,15 +219,27 @@ info "Installing PULSE into $INSTALL_DIR..."
 if [ -w "$INSTALL_DIR" ]; then
     install -m 0755 \
         "$TMP_DIR/extracted/$BINARY_NAME" \
-        "$INSTALL_DIR/$BINARY_NAME"
+        "$INSTALL_DIR/$BINARY_NAME" ||
+        error "Failed to install PULSE"
 else
     command -v sudo >/dev/null 2>&1 ||
         error "Write permission denied and sudo is unavailable"
 
+    printf '\n'
+    info "Administrator permission is required."
+    info "Please enter your system password if prompted."
+    printf '\n'
+
+    sudo -v ||
+        error "Administrator authentication failed"
+
     sudo install -m 0755 \
         "$TMP_DIR/extracted/$BINARY_NAME" \
-        "$INSTALL_DIR/$BINARY_NAME"
+        "$INSTALL_DIR/$BINARY_NAME" ||
+        error "Failed to install PULSE"
 fi
+
+info "PULSE installation completed."
 
 # --------------------------------------------------
 # 12. Verify installation
@@ -240,6 +254,14 @@ INSTALLED_VERSION="$(
 
 [ -n "$INSTALLED_VERSION" ] ||
     error "PULSE version command returned empty output"
+
+case "$INSTALLED_VERSION" in
+    *"$VERSION_NUMBER"*)
+        ;;
+    *)
+        error "Installed version does not match release $VERSION"
+        ;;
+esac
 
 # --------------------------------------------------
 # 13. Installation summary
