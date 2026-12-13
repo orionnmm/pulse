@@ -3,33 +3,51 @@ package tui
 import (
 	"time"
 
-	// "github.com/charmbracelet/bubbles/viewport"
-	// tea "github.com/charmbracelet/bubbletea"
-	"charm.land/bubbles/v2/viewport"
-	tea "charm.land/bubbletea/v2"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/orionnmm/pulse/internal/metrics"
 	"github.com/orionnmm/pulse/internal/provider"
 )
 
+type Page int
+
+const (
+	PageHome Page = iota
+	PageCPU
+	PageMemory
+	PageDisk
+	PageNetwork
+	PageSystem
+)
+
+var pageNames = []string{"Home", "CPU", "Memory", "Disk", "Network", "System"}
+
 type Model struct {
 	provider provider.MetricsProvider
-
-	metrics *metrics.SystemMetrics
-	err     error
+	metrics  *metrics.SystemMetrics
+	err      error
 
 	loading     bool
 	width       int
 	height      int
 	lastUpdated time.Time
-	viewport    viewport.Model
+	page        Page
+	scroll      int
+
+	selectedNetwork int
+	selectedDisk    int
+
+	cpuHistory      []float64
+	memoryHistory   []float64
+	downloadHistory []float64
+	uploadHistory   []float64
+	diskHistory     []float64
 }
 
 func NewModel(p provider.MetricsProvider) Model {
-	vp := viewport.New(viewport.WithWidth(80), viewport.WithHeight(24))
 	return Model{
 		provider: p,
 		loading:  true,
-		viewport: vp,
+		page:     PageHome,
 	}
 }
 
