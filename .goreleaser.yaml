@@ -59,3 +59,25 @@ nfpms:
     formats:
       - deb
       - rpm
+
+brews:
+  - name: pulse
+
+    repository:
+      owner: orionnmm
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+
+    directory: Formula
+
+    homepage: "https://github.com/orionnmm/pulse"
+
+    description: "A lightweight, terminal-native system observability tool."
+
+    license: "MIT"
+
+    install: |
+      bin.install "pulse"
+
+    test: |
+      system "#{bin}/pulse", "--version"
