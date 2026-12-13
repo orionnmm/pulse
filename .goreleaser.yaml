@@ -5,7 +5,7 @@ project_name: pulse
 
 before:
   hooks:
-    - go mod tidy
+    - go mod download
 
 builds:
   - id: pulse
@@ -29,7 +29,8 @@ builds:
         goarch: arm64
 
 archives:
-  - formats:
+  - id: pulse
+    formats:
       - tar.gz
 
     format_overrides:
@@ -70,14 +71,22 @@ brews:
 
     directory: Formula
 
-    homepage: "https://github.com/orionnmm/pulse"
+    homepage: https://github.com/orionnmm/pulse
 
-    description: "A lightweight, terminal-native system observability tool."
+    description: A lightweight, terminal-native system observability tool.
 
-    license: "MIT"
+    license: MIT
 
     install: |
       bin.install "pulse"
 
     test: |
       system "#{bin}/pulse", "--version"
+
+release:
+  github:
+    owner: orionnmm
+    name: pulse
+
+changelog:
+  disable: true

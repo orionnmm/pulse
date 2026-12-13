@@ -64,7 +64,7 @@ func (m Model) View() string {
 	} else {
 		b.WriteString("\n")
 		b.WriteString(footerStyle.Render(fmt.Sprintf(
-			"Updated %s  •  ↑↓ scroll/select  •  1-6 pages  •  Tab switch  •  q quit",
+			"Updated %s  •  ↑↓ scroll/select  •  1-6 pages  •  Tab switch  •  q quit •  g open github ",
 			m.lastUpdated.Format("15:04:05"),
 		)))
 	}
@@ -100,6 +100,27 @@ func (m Model) renderPage() string {
 	default:
 		return m.homePage()
 	}
+}
+
+func homeFooter() string {
+	developer := developerStyle.Render("orion o_o")
+	github := githubStyle.Render("github.com/orionnmm/pulse")
+	pulse := pulseHighlightStyle.Render("PULSE")
+
+	line1 := mutedStyle.Render("Developed by ") +
+		developer +
+		mutedStyle.Render("  •  ") +
+		github
+
+	line2 := mutedStyle.Render("Press g to visit GitHub  •  If you like ") +
+		pulse +
+		mutedStyle.Render(", give it a ⭐")
+
+	return lipgloss.JoinVertical(
+		lipgloss.Center,
+		line1,
+		line2,
+	)
 }
 
 func (m Model) homePage() string {
@@ -183,6 +204,8 @@ func (m Model) homePage() string {
 		grid,
 		"",
 		mutedStyle.Render("Choose a resource page with keys 2–6 for detailed metrics and history."),
+		"",
+		homeFooter(),
 	)
 
 	// Center horizontally and vertically
@@ -210,6 +233,8 @@ func (m Model) homePage() string {
 			grid,
 			"",
 			mutedStyle.Render("Choose a resource page with keys 2–6 for detailed metrics and history."),
+			"",
+			homeFooter(),
 		)
 
 		contentWidth = lipgloss.Width(content)

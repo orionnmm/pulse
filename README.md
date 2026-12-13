@@ -47,6 +47,40 @@ The current architecture combines the TUI and metric collectors in a single appl
 - **Network:** Interface status, download/upload throughput, packets, errors, and dropped packets.
 - **System:** Hostname, operating system, platform, uptime, and OS-specific ASCII logos.
 
+
+## Installation
+
+### Homebrew (macOS)
+
+```bash
+brew tap orionnmm/tap
+brew trust orionnmm/tap
+brew install --formula pulse
+```
+
+### Debian / Ubuntu
+
+Download the `.deb` package from [GitHub Releases](https://github.com/orionnmm/pulse/releases).
+
+```bash
+sudo apt install ./pulse_VERSION_amd64.deb
+```
+
+### Manual Installation
+
+Download the binary for your operating system and architecture from:
+
+https://github.com/orionnmm/pulse/releases
+
+Extract the archive and move the `pulse` executable into a directory in your PATH.
+
+### Run PULSE
+
+```bash
+pulse
+```
+
+
 ### Terminal Interface
 
 - Interactive terminal dashboard.

@@ -5,8 +5,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/orionnmm/pulse/internal/metrics"
 	"github.com/orionnmm/pulse/internal/provider"
+	"github.com/pkg/browser"
 )
 
 type metricsMsg struct {
@@ -36,6 +38,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
+		case "g":
+			_ = browser.OpenURL("https://github.com/orionnmm/pulse")
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		case "1":
