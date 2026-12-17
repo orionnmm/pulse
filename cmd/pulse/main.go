@@ -26,7 +26,7 @@ func main() {
 	metricsProvider := provider.NewLocalProvider(pulseAgent)
 
 	program := tea.NewProgram(
-		tui.NewModel(metricsProvider),
+		tui.NewBaseModel(metricsProvider),
 		tea.WithAltScreen(),
 	)
 

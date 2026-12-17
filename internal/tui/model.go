@@ -1,56 +1,51 @@
 package tui
 
 import (
-	"time"
-
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/orionnmm/pulse/internal/metrics"
 	"github.com/orionnmm/pulse/internal/provider"
+	"github.com/orionnmm/pulse/internal/tui/server"
 )
 
-type Page int
+type activeView int
 
 const (
-	PageHome Page = iota
-	PageCPU
-	PageMemory
-	PageDisk
-	PageNetwork
-	PageSystem
+	viewServer activeView = iota
+	viewAppBackend
 )
 
-var pageNames = []string{"Home", "CPU", "Memory", "Disk", "Network", "System"}
-
-type Model struct {
-	provider provider.MetricsProvider
-	metrics  *metrics.SystemMetrics
-	err      error
-
-	loading     bool
-	width       int
-	height      int
-	lastUpdated time.Time
-	page        Page
-	scroll      int
-
-	selectedNetwork int
-	selectedDisk    int
-
-	cpuHistory      []float64
-	memoryHistory   []float64
-	downloadHistory []float64
-	uploadHistory   []float64
-	diskHistory     []float64
+type viewOption struct {
+	title string
+	desc  string
+	view  activeView
 }
 
-func NewModel(p provider.MetricsProvider) Model {
-	return Model{
-		provider: p,
-		loading:  true,
-		page:     PageHome,
+var viewOptions = []viewOption{
+	{"Server Monitor", "CPU, Memory, Disk, Network", viewServer},
+	{"Application Backend", "HTTP, JVM/Go Runtime, DB Pool", viewAppBackend},
+}
+
+type BaseModel struct {
+	loading        bool
+	width          int
+	height         int
+	currentView    activeView
+	showSwitcher   bool
+	showKeybinding bool
+	cursor         int
+
+	server server.Model
+}
+
+func NewBaseModel(p provider.MetricsProvider) BaseModel {
+	return BaseModel{
+		loading:     true,
+		currentView: viewServer,
+		server:      server.NewModel(p),
 	}
 }
 
-func (m Model) Init() tea.Cmd {
-	return fetchMetrics(m.provider)
+func (bm BaseModel) Init() tea.Cmd {
+	return tea.Batch(
+		bm.server.Init(),
+	)
 }

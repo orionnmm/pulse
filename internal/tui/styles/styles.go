@@ -3,67 +3,69 @@ package tui
 import "github.com/charmbracelet/lipgloss"
 
 var (
-	titleStyle = lipgloss.NewStyle().
+	TitleStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#A78BFA"))
 
-	subtitleStyle = lipgloss.NewStyle().
+	SubtitleStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#94A3B8"))
 
-	sectionStyle = lipgloss.NewStyle().
+	SectionStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#f205d7"))
 
-	valueStyle = lipgloss.NewStyle().
+	ValueStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#F8FAFC"))
-	keyStyle = lipgloss.NewStyle().
+	KeyStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#5EEAD4"))
 
-	selectedStyle = lipgloss.NewStyle().
+	SelectedStyle = lipgloss.NewStyle().
 			Background(lipgloss.Color("24")).
 			Foreground(lipgloss.Color("15"))
 
-	mutedStyle = lipgloss.NewStyle().
+	MutedStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#94A3B8"))
 
-	warningStyle = lipgloss.NewStyle().
+	WarningStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#FBBF24"))
 
-	selectedItemStyle = lipgloss.NewStyle().
+	SelectedItemStyle = lipgloss.NewStyle().
 				Bold(true).
 				Foreground(lipgloss.Color("#C4B5FD")).
 				Background(lipgloss.Color("#312E81")).
 				Padding(0, 1)
 
-	activeTabStyle = lipgloss.NewStyle().
+	ActiveTabStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#C4B5FD")).
 			Background(lipgloss.Color("#312E81")).
 			Padding(0, 1)
 
-	tabStyle = lipgloss.NewStyle().
+	TabStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#CBD5E1")).
 			Padding(0, 1)
 
-	panelStyle = lipgloss.NewStyle().
+	PanelStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("#475569")).
 			Padding(0, 1)
 
-	footerStyle = lipgloss.NewStyle().
+	BarStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#94A3B8"))
 
-	developerStyle = lipgloss.NewStyle().
+	FooterStyle = lipgloss.NewStyle().Faint(true)
+
+	DeveloperStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("39"))
 
-	githubStyle = lipgloss.NewStyle().
+	GithubStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("33"))
 
-	pulseHighlightStyle = lipgloss.NewStyle().
+	PulseHighlightStyle = lipgloss.NewStyle().
 				Bold(true).
 				Foreground(lipgloss.Color("205"))
 )
