@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"github.com/NimbleMarkets/ntcharts/barchart"
+	"github.com/NimbleMarkets/ntcharts/canvas"
 	"github.com/NimbleMarkets/ntcharts/canvas/runes"
+	"github.com/NimbleMarkets/ntcharts/linechart"
 	"github.com/NimbleMarkets/ntcharts/linechart/streamlinechart"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/orionnmm/pulse/internal/metrics"
@@ -268,36 +270,24 @@ func (m Model) cpuPage() string {
 	c := m.Metrics.CPU
 	var b strings.Builder
 
-	b.WriteString(styl.SectionStyle.Render("CPU OVERVIEW"))
-	b.WriteString("\n\n")
-
-	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
-		styl.KeyStyle.Render("Overall Usage"), c.UsagePercent))
+	b.WriteString(styl.SectionStyle.Render("CPU USAGE · LAST 60 SAMPLES"))
+	b.WriteString(fmt.Sprintf("   %s %.1f%%   %s %.2f / %.2f / %.2f\n",
+		styl.KeyStyle.Render("Now"), c.UsagePercent,
+		styl.KeyStyle.Render("Load 1/5/15m"), c.Load1, c.Load5, c.Load15))
 	b.WriteString(cpuUsageChart(m.cpuHistory, m.width))
-	b.WriteString("\n\n")
+	b.WriteString("\n")
 
-	b.WriteString(styl.SectionStyle.Render("CPU TIME BREAKDOWN · LAST 60 SAMPLES"))
+	b.WriteString(styl.SectionStyle.Render("CPU TIME SPLIT"))
 	b.WriteString("\n")
 	b.WriteString(cpuBreakdownChart(m.cpuBreakdown, m.width))
 	b.WriteString("\n")
-	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Render("User") + "  " +
-		lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Render("System") + "  " +
-		lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("I/O wait") + "  " +
-		lipgloss.NewStyle().Foreground(lipgloss.Color("201")).Render("Steal"))
-	b.WriteString("\n\n")
+	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Render(fmt.Sprintf("User %.0f%%", c.UserPercent)) + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Render(fmt.Sprintf("System %.0f%%", c.SystemPercent)) + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render(fmt.Sprintf("I/O wait %.0f%%", c.IOWaitPercent)) + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("201")).Render(fmt.Sprintf("Steal %.0f%%", c.StealPercent)) + "\n\n")
 
-	b.WriteString(fmt.Sprintf("%s: %.2f%%   %s: %.2f%%   %s: %.2f%%   %s: %.2f%%\n",
-		styl.KeyStyle.Render("User"), c.UserPercent,
-		styl.KeyStyle.Render("System"), c.SystemPercent,
-		styl.KeyStyle.Render("I/O Wait"), c.IOWaitPercent,
-		styl.KeyStyle.Render("Steal"), c.StealPercent))
-
-	b.WriteString(fmt.Sprintf("%s: %.2f / %.2f / %.2f\n",
-		styl.KeyStyle.Render("Load Average"), c.Load1, c.Load5, c.Load15))
-
-	b.WriteString(fmt.Sprintf("%s: %d   %s: %d   %s: %.0f MHz\n\n",
-		styl.KeyStyle.Render("Logical Cores"), c.LogicalCores,
-		styl.KeyStyle.Render("Physical Cores"), c.PhysicalCores,
+	b.WriteString(fmt.Sprintf("%s %d logical / %d physical   %s %.0f MHz\n\n",
+		styl.KeyStyle.Render("CPU"), c.LogicalCores, c.PhysicalCores,
 		styl.KeyStyle.Render("Frequency"), c.FrequencyMHz))
 
 	b.WriteString(styl.SectionStyle.Render("PER-CORE USAGE"))
@@ -308,9 +298,24 @@ func (m Model) cpuPage() string {
 }
 
 func cpuUsageChart(history []float64, terminalWidth int) string {
-	width := maxInt(30, terminalWidth-4)
-	chart := utilizationChart(history, width, "46")
-	chart.Draw()
+	width := minInt(76, maxInt(30, terminalWidth-4))
+	maxX := float64(len(history) - 1)
+	if maxX < 1 {
+		maxX = 1
+	}
+	color := lipgloss.NewStyle().Foreground(lipgloss.Color("46"))
+	chart := linechart.New(width, 8, 0, maxX, 0, 100,
+		linechart.WithXYSteps(0, 2),
+		linechart.WithStyles(lipgloss.NewStyle().Foreground(lipgloss.Color("240")), styl.MutedStyle, color),
+	)
+	for i := 1; i < len(history); i++ {
+		chart.DrawBrailleLineWithStyle(
+			canvas.Float64Point{X: float64(i - 1), Y: history[i-1]},
+			canvas.Float64Point{X: float64(i), Y: history[i]},
+			color,
+		)
+	}
+	chart.DrawXYAxisAndLabel()
 	return chart.View()
 }
 
@@ -340,8 +345,9 @@ func dualRateChart(first, second []float64, width, height int, firstName, second
 }
 
 func cpuBreakdownChart(history []cpuBreakdownSample, terminalWidth int) string {
-	width := maxInt(30, terminalWidth-4)
-	chart := barchart.New(width, 6,
+	width := minInt(60, maxInt(30, terminalWidth-4))
+	chart := barchart.New(width, 3,
+		barchart.WithHorizontalBars(),
 		barchart.WithNoAxis(),
 		barchart.WithNoAutoMaxValue(),
 		barchart.WithMaxValue(100),
@@ -349,14 +355,16 @@ func cpuBreakdownChart(history []cpuBreakdownSample, terminalWidth int) string {
 		barchart.WithBarGap(0),
 	)
 	colors := []string{"42", "39", "214", "201"}
-	for _, sample := range history {
-		chart.Push(barchart.BarData{Values: []barchart.BarValue{
-			{Name: "User", Value: sample.user, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[0]))},
-			{Name: "System", Value: sample.system, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[1]))},
-			{Name: "I/O wait", Value: sample.iowait, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[2]))},
-			{Name: "Steal", Value: sample.steal, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[3]))},
-		}})
+	var sample cpuBreakdownSample
+	if len(history) > 0 {
+		sample = history[len(history)-1]
 	}
+	chart.Push(barchart.BarData{Values: []barchart.BarValue{
+		{Name: "User", Value: sample.user, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[0]))},
+		{Name: "System", Value: sample.system, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[1]))},
+		{Name: "I/O wait", Value: sample.iowait, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[2]))},
+		{Name: "Steal", Value: sample.steal, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[3]))},
+	}})
 	chart.Draw()
 	return chart.View()
 }
@@ -365,7 +373,7 @@ func coreUsageChart(values []float64, terminalWidth int) string {
 	if len(values) == 0 {
 		return "No per-core data available."
 	}
-	chart := barchart.New(maxInt(30, terminalWidth-4), len(values)+2,
+	chart := barchart.New(minInt(76, maxInt(30, terminalWidth-4)), len(values)+2,
 		barchart.WithHorizontalBars(),
 		barchart.WithNoAutoMaxValue(),
 		barchart.WithMaxValue(100),
@@ -379,7 +387,7 @@ func coreUsageChart(values []float64, terminalWidth int) string {
 			color = "214"
 		}
 		chart.Push(barchart.BarData{
-			Label:  fmt.Sprintf("Core %02d", i),
+			Label:  fmt.Sprintf("Core %02d  %5.1f%%", i, value),
 			Values: []barchart.BarValue{{Value: value, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(color))}},
 		})
 	}
