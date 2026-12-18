@@ -94,6 +94,15 @@ Extract the archive and move the `pulse` executable into a directory in your PAT
 pulse
 ```
 
+### CLI commands
+
+```bash
+pulse --version
+pulse upgrade
+```
+
+`pulse update` is an alias for `pulse upgrade`. On Linux and macOS, the upgrade command downloads the installer, verifies the latest release checksum, and replaces the current executable. Windows users can download the latest release from [GitHub Releases](https://github.com/orionnmm/pulse/releases).
+
 
 ### Terminal Interface
 
@@ -305,9 +314,17 @@ These libraries will focus on language-specific metrics such as JVM internals, H
 | `4` | Disk |
 | `5` | Network |
 | `6` | System |
-| `↑ / ↓` | Navigate / Select |
-| `Tab` | Switch pages |
-| `q` | Quit |
+| `Tab` / `→` | Go to the next page |
+| `Shift+Tab` / `←` | Go to the previous page |
+| `↑` / `↓` or `k` / `j` | Select a disk or network interface; scroll other pages |
+| `PgUp` / `PgDn` | Scroll up or down by a page |
+| `Home` / `End` | Jump to the top or bottom of the current page |
+| `s` | Open the monitor switcher |
+| `/` | Open the keyboard shortcuts popup |
+| `g` | Open the PULSE GitHub page |
+| `q` / `Ctrl+C` | Quit |
+
+In the monitor switcher, use `↑` / `↓` or `k` / `j` to choose a monitor, `Enter` to open it, and `Esc` to close the popup. From the shortcuts popup, press `Esc`, `/`, or `Enter` to close it, or `s` to open the monitor switcher.
 
 
 ---

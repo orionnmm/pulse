@@ -20,6 +20,25 @@ error() {
     exit 1
 }
 
+ACTION="install"
+case "${1:-}" in
+    "")
+        ;;
+    --upgrade|upgrade)
+        ACTION="upgrade"
+        ;;
+    --help|-h)
+        printf '%s\n' "Usage: sh install.sh [--upgrade]"
+        printf '%s\n' "  --upgrade  Replace an existing PULSE installation with the latest release"
+        exit 0
+        ;;
+    *)
+        error "Unknown option: $1 (try --help)"
+        ;;
+esac
+
+[ "$#" -le 1 ] || error "Too many arguments (try --help)"
+
 # --------------------------------------------------
 # 1. Check dependencies
 # --------------------------------------------------
@@ -214,7 +233,11 @@ if [ ! -d "$INSTALL_DIR" ]; then
     error "Installation directory does not exist: $INSTALL_DIR"
 fi
 
-info "Installing PULSE into $INSTALL_DIR..."
+if [ "$ACTION" = "upgrade" ]; then
+    info "Upgrading PULSE in $INSTALL_DIR..."
+else
+    info "Installing PULSE into $INSTALL_DIR..."
+fi
 
 if [ -w "$INSTALL_DIR" ]; then
     install -m 0755 \
@@ -269,7 +292,11 @@ esac
 
 printf '\n'
 printf '%s\n' "===================================="
-printf '%s\n' "     PULSE installed successfully"
+if [ "$ACTION" = "upgrade" ]; then
+    printf '%s\n' "     PULSE upgraded successfully"
+else
+    printf '%s\n' "     PULSE installed successfully"
+fi
 printf '%s\n' "===================================="
 printf 'Version: %s\n' "$INSTALLED_VERSION"
 printf 'Path:    %s\n' "$INSTALL_DIR/$BINARY_NAME"
