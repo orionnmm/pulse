@@ -36,16 +36,16 @@ type Model struct {
 	selectedNetwork   int
 	networkListOffset int
 	selectedDisk      int
+	diskListOffset    int
 
-	cpuHistory       []float64
-	cpuBreakdown     []cpuBreakdownSample
-	memoryHistory    []float64
-	downloadHistory  []float64
-	uploadHistory    []float64
-	diskHistory      []float64
-	diskReadHistory  []float64
-	diskWriteHistory []float64
-	networkHistory   map[string]networkRateHistory
+	cpuHistory        []float64
+	cpuBreakdown      []cpuBreakdownSample
+	memoryHistory     []float64
+	downloadHistory   []float64
+	uploadHistory     []float64
+	diskHistory       []float64
+	networkHistory    map[string]networkRateHistory
+	diskDeviceHistory map[string]diskRateHistory
 }
 
 type cpuBreakdownSample struct {
@@ -54,6 +54,10 @@ type cpuBreakdownSample struct {
 
 type networkRateHistory struct {
 	download, upload []float64
+}
+
+type diskRateHistory struct {
+	read, write []float64
 }
 
 func NewModel(p provider.MetricsProvider) Model {

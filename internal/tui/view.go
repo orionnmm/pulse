@@ -17,10 +17,13 @@ func (bm BaseModel) View() string {
 		content = "COMMING SOON"
 	}
 
-	footer := styl.FooterStyle.Render("\n\n[s] switch monitor  •  [/] keys binding  •  [q] quit")
+	footer := styl.FooterStyle.Render("\n\n[s] switch monitor  •  [/] keybindings  •  [q] quit")
 	baseView := strings.Join([]string{content, footer}, "")
 	if bm.showSwitcher {
 		return overlayCenter(baseView, bm.renderModal(), bm.width, bm.height)
+	}
+	if bm.showKeybinding {
+		return overlayCenter(baseView, bm.renderKeybindingModal(), bm.width, bm.height)
 	}
 	return baseView
 }
@@ -61,12 +64,54 @@ func (m BaseModel) renderModal() string {
 	return modalStyle.Render(b.String())
 }
 
+func (BaseModel) renderKeybindingModal() string {
+	var b strings.Builder
+	b.WriteString(modalTitleStyle.Render("Keyboard Shortcuts"))
+	b.WriteString("\n\n")
+	for _, binding := range keybindings {
+		b.WriteString(keyStyle.Render(binding.key))
+		b.WriteString("  ")
+		b.WriteString(descStyle.Render(binding.desc))
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().Faint(true).Render("esc or / close  •  s switch monitor"))
+	return keybindingModalStyle.Render(b.String())
+}
+
+type keybinding struct {
+	key  string
+	desc string
+}
+
+var keybindings = []keybinding{
+	{"1–6", "Open Home, CPU, RAM, Disk, Network, System"},
+	{"Tab / →", "Next page"},
+	{"Shift+Tab / ←", "Previous page"},
+	{"↑ / ↓", "Select a disk or network interface"},
+	{"PgUp / PgDn", "Scroll the current page"},
+	{"Home / End", "Jump to the top or bottom"},
+	{"s", "Open the monitor switcher"},
+	{"/", "Open this shortcut list"},
+	{"g", "Open the PULSE GitHub page"},
+	{"q", "Quit"},
+}
+
 var (
+	modalTitleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#BB9AF7"))
+	keyStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#5EEAD4")).Width(16)
+
 	modalStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("#7D56F4")).
 			Padding(1, 3).
 			Width(50)
+
+	keybindingModalStyle = lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(lipgloss.Color("#7D56F4")).
+				Padding(1, 3).
+				Width(76)
 
 	selectedStyle = lipgloss.NewStyle().
 			Bold(true).

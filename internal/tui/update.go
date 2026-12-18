@@ -9,7 +9,7 @@ func (bm BaseModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
-		if bm.showSwitcher || bm.showKeybinding {
+		if bm.showSwitcher {
 			switch msg.String() {
 			case "up", "k":
 				if bm.cursor > 0 {
@@ -24,13 +24,24 @@ func (bm BaseModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				bm.showSwitcher = false
 			case "q", "esc":
 				bm.showSwitcher = false
-				bm.showKeybinding = false
 			case "s":
 				bm.showSwitcher = false
 			case "/":
-				bm.showKeybinding = false
+				bm.showSwitcher = false
+				bm.showKeybinding = true
 			case "g":
 				_ = browser.OpenURL("https://github.com/orionnmm/pulse")
+			}
+			return bm, nil
+		}
+		if bm.showKeybinding {
+			switch msg.String() {
+			case "q", "esc", "/", "enter":
+				bm.showKeybinding = false
+			case "s":
+				bm.showKeybinding = false
+				bm.cursor = int(bm.currentView)
+				bm.showSwitcher = true
 			}
 			return bm, nil
 		}
@@ -51,6 +62,7 @@ func (bm BaseModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Show key binding popup
 		case "/":
 			bm.showKeybinding = true
+			return bm, nil
 		}
 
 		var cmd tea.Cmd

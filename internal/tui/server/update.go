@@ -46,18 +46,22 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.page = PageHome
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "2":
 			m.page = PageCPU
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "3":
 			m.page = PageMemory
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "4":
 			m.page = PageDisk
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "5":
 			m.page = PageNetwork
 			m.scroll = 0
@@ -70,10 +74,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.page = Page((int(m.page) + 1) % len(tabNames))
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "shift+tab", "left":
 			m.page = Page((int(m.page) + len(tabNames) - 1) % len(tabNames))
 			m.scroll = 0
 			m.networkListOffset = 0
+			m.diskListOffset = 0
 		case "up", "k":
 			if m.page == PageNetwork {
 				if m.selectedNetwork > 0 {
@@ -82,8 +88,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 						m.networkListOffset = m.selectedNetwork
 					}
 				}
-			} else if m.page == PageDisk && m.selectedDisk > 0 {
-				m.selectedDisk--
+			} else if m.page == PageDisk {
+				if m.selectedDisk > 0 {
+					m.selectedDisk--
+					if m.selectedDisk < m.diskListOffset {
+						m.diskListOffset = m.selectedDisk
+					}
+				}
 			} else if m.scroll > 0 {
 				m.scroll--
 			}
@@ -95,8 +106,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 						m.networkListOffset = m.selectedNetwork - networkListCapacity(m.height) + 1
 					}
 				}
-			} else if m.page == PageDisk && m.Metrics != nil && m.selectedDisk < len(m.Metrics.Disks)-1 {
-				m.selectedDisk++
+			} else if m.page == PageDisk && m.Metrics != nil {
+				if m.selectedDisk < len(m.Metrics.Disks)-1 {
+					m.selectedDisk++
+					if m.selectedDisk >= m.diskListOffset+networkListCapacity(m.height) {
+						m.diskListOffset = m.selectedDisk - networkListCapacity(m.height) + 1
+					}
+				}
 			} else {
 				m.scroll++
 			}
@@ -124,6 +140,14 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.networkListOffset = maxOffset
 			}
 		}
+		if m.page == PageDisk && m.Metrics != nil && len(m.Metrics.Disks) > 0 {
+			capacity := networkListCapacity(m.height)
+			m.diskListOffset = m.selectedDisk
+			maxOffset := maxInt(0, len(m.Metrics.Disks)-capacity)
+			if m.diskListOffset > maxOffset {
+				m.diskListOffset = maxOffset
+			}
+		}
 
 	case metricsMsg:
 		m.Metrics = msg.metrics
@@ -144,6 +168,20 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 					m.networkListOffset = m.selectedNetwork
 				} else if m.selectedNetwork >= m.networkListOffset+capacity {
 					m.networkListOffset = m.selectedNetwork - capacity + 1
+				}
+			}
+			if len(msg.metrics.Disks) == 0 {
+				m.selectedDisk = 0
+				m.diskListOffset = 0
+			} else {
+				if m.selectedDisk >= len(msg.metrics.Disks) {
+					m.selectedDisk = len(msg.metrics.Disks) - 1
+				}
+				capacity := networkListCapacity(m.height)
+				if m.selectedDisk < m.diskListOffset {
+					m.diskListOffset = m.selectedDisk
+				} else if m.selectedDisk >= m.diskListOffset+capacity {
+					m.diskListOffset = m.selectedDisk - capacity + 1
 				}
 			}
 		}
@@ -189,18 +227,27 @@ func (m *Model) addHistory(s *metrics.SystemMetrics) {
 	m.uploadHistory = appendSample(m.uploadHistory, up/1024)
 
 	var diskUsage float64
-	var readRate, writeRate float64
+	deviceHistory := make(map[string]diskRateHistory, len(s.Disks))
 	if len(s.Disks) > 0 {
 		for _, d := range s.Disks {
 			diskUsage += d.UsagePercent
-			readRate += d.ReadBytesPerSecond
-			writeRate += d.WriteBytesPerSecond
+			key := diskHistoryKey(d)
+			history := m.diskDeviceHistory[key]
+			history.read = appendSample(history.read, d.ReadBytesPerSecond/(1024*1024))
+			history.write = appendSample(history.write, d.WriteBytesPerSecond/(1024*1024))
+			deviceHistory[key] = history
 		}
 		diskUsage /= float64(len(s.Disks))
 	}
+	m.diskDeviceHistory = deviceHistory
 	m.diskHistory = appendSample(m.diskHistory, diskUsage)
-	m.diskReadHistory = appendSample(m.diskReadHistory, readRate/(1024*1024))
-	m.diskWriteHistory = appendSample(m.diskWriteHistory, writeRate/(1024*1024))
+}
+
+func diskHistoryKey(d metrics.Disk) string {
+	if d.Device != "" {
+		return d.Device
+	}
+	return d.Mountpoint
 }
 
 func appendSample(values []float64, value float64) []float64 {
