@@ -33,14 +33,27 @@ type Model struct {
 	page        Page
 	scroll      int
 
-	selectedNetwork int
-	selectedDisk    int
+	selectedNetwork   int
+	networkListOffset int
+	selectedDisk      int
 
-	cpuHistory      []float64
-	memoryHistory   []float64
-	downloadHistory []float64
-	uploadHistory   []float64
-	diskHistory     []float64
+	cpuHistory       []float64
+	cpuBreakdown     []cpuBreakdownSample
+	memoryHistory    []float64
+	downloadHistory  []float64
+	uploadHistory    []float64
+	diskHistory      []float64
+	diskReadHistory  []float64
+	diskWriteHistory []float64
+	networkHistory   map[string]networkRateHistory
+}
+
+type cpuBreakdownSample struct {
+	user, system, iowait, steal float64
+}
+
+type networkRateHistory struct {
+	download, upload []float64
 }
 
 func NewModel(p provider.MetricsProvider) Model {

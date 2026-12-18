@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	styl "github.com/orionnmm/pulse/internal/tui/styles"
 )
 
@@ -28,33 +27,21 @@ func (bm BaseModel) View() string {
 
 // overlayCenter stamps fg (the popup) onto the center of bg (the live dashboard)
 func overlayCenter(bg, fg string, width, height int) string {
-	bgLines := strings.Split(lipgloss.Place(width, height, lipgloss.Left, lipgloss.Top, bg), "\n")
-	fgLines := strings.Split(fg, "\n")
-
-	fgHeight := len(fgLines)
-	fgWidth := lipgloss.Width(fg)
-
-	startY := (height - fgHeight) / 2
-	startX := (width - fgWidth) / 2
-
-	if startY < 0 {
-		startY = 0
-	}
-	if startX < 0 {
-		startX = 0
+	if width <= 0 || height <= 0 {
+		return fg
 	}
 
-	for i, fgLine := range fgLines {
-		y := startY + i
-		if y >= len(bgLines) {
-			break
-		}
-		left := ansi.Truncate(bgLines[y], startX, "")
-		right := ansi.Cut(bgLines[y], startX+fgWidth, width)
-		bgLines[y] = left + fgLine + right
-	}
+	bgPlaced := lipgloss.Place(width, height, lipgloss.Left, lipgloss.Top, bg)
+	fgWidth, fgHeight := lipgloss.Size(fg)
 
-	return strings.Join(bgLines, "\n")
+	startX := max(0, (width-fgWidth)/2)
+	startY := max(0, (height-fgHeight)/2)
+
+	comp := lipgloss.NewCompositor(
+		lipgloss.NewLayer(bgPlaced),
+		lipgloss.NewLayer(fg).X(startX).Y(startY).Z(1),
+	)
+	return comp.Render()
 }
 
 func (m BaseModel) renderModal() string {
@@ -78,7 +65,6 @@ var (
 	modalStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("#7D56F4")).
-			Background(lipgloss.Color("#1A1B26")).
 			Padding(1, 3).
 			Width(50)
 

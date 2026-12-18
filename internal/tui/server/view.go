@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/NimbleMarkets/ntcharts/barchart"
+	"github.com/NimbleMarkets/ntcharts/canvas/runes"
+	"github.com/NimbleMarkets/ntcharts/linechart/streamlinechart"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/orionnmm/pulse/internal/metrics"
 	logo "github.com/orionnmm/pulse/internal/tui/components"
@@ -35,9 +38,15 @@ func (m Model) View() string {
 
 	body := m.renderPage()
 	lines := strings.Split(body, "\n")
-	available := m.height - 5
-	if available < 5 {
-		available = 20
+	available := m.height - 8
+	if m.err != nil {
+		available -= 1
+	}
+	if m.height <= 0 {
+		available = 16
+	}
+	if available < 1 {
+		available = 1
 	}
 	maxScroll := len(lines) - available
 	if maxScroll < 0 {
@@ -259,12 +268,22 @@ func (m Model) cpuPage() string {
 	c := m.Metrics.CPU
 	var b strings.Builder
 
-	b.WriteString(styl.SectionStyle.Render("CPU DETAILS"))
+	b.WriteString(styl.SectionStyle.Render("CPU OVERVIEW"))
 	b.WriteString("\n\n")
 
 	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
 		styl.KeyStyle.Render("Overall Usage"), c.UsagePercent))
-	b.WriteString(sparkline(m.cpuHistory))
+	b.WriteString(cpuUsageChart(m.cpuHistory, m.width))
+	b.WriteString("\n\n")
+
+	b.WriteString(styl.SectionStyle.Render("CPU TIME BREAKDOWN · LAST 60 SAMPLES"))
+	b.WriteString("\n")
+	b.WriteString(cpuBreakdownChart(m.cpuBreakdown, m.width))
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Render("User") + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Render("System") + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("I/O wait") + "  " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("201")).Render("Steal"))
 	b.WriteString("\n\n")
 
 	b.WriteString(fmt.Sprintf("%s: %.2f%%   %s: %.2f%%   %s: %.2f%%   %s: %.2f%%\n",
@@ -283,25 +302,144 @@ func (m Model) cpuPage() string {
 
 	b.WriteString(styl.SectionStyle.Render("PER-CORE USAGE"))
 	b.WriteString("\n")
-
-	for i, usage := range c.CoreUsage {
-		b.WriteString(fmt.Sprintf("%s %02d  %6.2f%%  %s\n",
-			styl.KeyStyle.Render("Core"), i, usage, bar(usage, 30)))
-	}
+	b.WriteString(coreUsageChart(c.CoreUsage, m.width))
 
 	return b.String()
+}
+
+func cpuUsageChart(history []float64, terminalWidth int) string {
+	width := maxInt(30, terminalWidth-4)
+	chart := utilizationChart(history, width, "46")
+	chart.Draw()
+	return chart.View()
+}
+
+func utilizationChart(history []float64, width int, color string) streamlinechart.Model {
+	chart := streamlinechart.New(width, 9,
+		streamlinechart.WithYRange(0, 100),
+		streamlinechart.WithStyles(runes.ArcLineStyle, lipgloss.NewStyle().Foreground(lipgloss.Color(color))),
+	)
+	for _, usage := range history {
+		chart.Push(usage)
+	}
+	return chart
+}
+
+func dualRateChart(first, second []float64, width, height int, firstName, secondName, firstColor, secondColor string) string {
+	chart := streamlinechart.New(width, height)
+	chart.SetDataSetStyles(firstName, runes.ArcLineStyle, lipgloss.NewStyle().Foreground(lipgloss.Color(firstColor)))
+	chart.SetDataSetStyles(secondName, runes.ArcLineStyle, lipgloss.NewStyle().Foreground(lipgloss.Color(secondColor)))
+	for _, value := range first {
+		chart.PushDataSet(firstName, value)
+	}
+	for _, value := range second {
+		chart.PushDataSet(secondName, value)
+	}
+	chart.DrawAll()
+	return chart.View()
+}
+
+func cpuBreakdownChart(history []cpuBreakdownSample, terminalWidth int) string {
+	width := maxInt(30, terminalWidth-4)
+	chart := barchart.New(width, 6,
+		barchart.WithNoAxis(),
+		barchart.WithNoAutoMaxValue(),
+		barchart.WithMaxValue(100),
+		barchart.WithBarWidth(1),
+		barchart.WithBarGap(0),
+	)
+	colors := []string{"42", "39", "214", "201"}
+	for _, sample := range history {
+		chart.Push(barchart.BarData{Values: []barchart.BarValue{
+			{Name: "User", Value: sample.user, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[0]))},
+			{Name: "System", Value: sample.system, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[1]))},
+			{Name: "I/O wait", Value: sample.iowait, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[2]))},
+			{Name: "Steal", Value: sample.steal, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(colors[3]))},
+		}})
+	}
+	chart.Draw()
+	return chart.View()
+}
+
+func coreUsageChart(values []float64, terminalWidth int) string {
+	if len(values) == 0 {
+		return "No per-core data available."
+	}
+	chart := barchart.New(maxInt(30, terminalWidth-4), len(values)+2,
+		barchart.WithHorizontalBars(),
+		barchart.WithNoAutoMaxValue(),
+		barchart.WithMaxValue(100),
+		barchart.WithBarWidth(1),
+	)
+	for i, value := range values {
+		color := "46"
+		if value >= 80 {
+			color = "196"
+		} else if value >= 60 {
+			color = "214"
+		}
+		chart.Push(barchart.BarData{
+			Label:  fmt.Sprintf("Core %02d", i),
+			Values: []barchart.BarValue{{Value: value, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(color))}},
+		})
+	}
+	chart.Draw()
+	return chart.View()
+}
+
+func memoryCompositionChart(usedPercent float64, total, available uint64, terminalWidth int) string {
+	availablePercent := 100 - usedPercent
+	if total > 0 && available <= total {
+		availablePercent = float64(available) / float64(total) * 100
+	}
+	chart := barchart.New(maxInt(30, terminalWidth-4), 3,
+		barchart.WithHorizontalBars(),
+		barchart.WithNoAxis(),
+		barchart.WithNoAutoMaxValue(),
+		barchart.WithMaxValue(100),
+		barchart.WithBarWidth(1),
+	)
+	chart.Push(barchart.BarData{Label: "RAM", Values: []barchart.BarValue{
+		{Name: "Used", Value: usedPercent, Style: lipgloss.NewStyle().Foreground(lipgloss.Color("39"))},
+		{Name: "Available", Value: availablePercent, Style: lipgloss.NewStyle().Foreground(lipgloss.Color("240"))},
+	}})
+	chart.Draw()
+	return chart.View()
+}
+
+func diskUsageChart(disks []metrics.Disk, selected, terminalWidth int) string {
+	chart := barchart.New(maxInt(30, terminalWidth-4), maxInt(4, len(disks)+2),
+		barchart.WithHorizontalBars(),
+		barchart.WithNoAutoMaxValue(),
+		barchart.WithMaxValue(100),
+		barchart.WithBarWidth(1),
+	)
+	for i, disk := range disks {
+		color := []string{"39", "46", "214", "201"}[i%4]
+		if i == selected {
+			color = "226"
+		}
+		chart.Push(barchart.BarData{
+			Label:  truncate(disk.Mountpoint, 18),
+			Values: []barchart.BarValue{{Value: disk.UsagePercent, Style: lipgloss.NewStyle().Foreground(lipgloss.Color(color))}},
+		})
+	}
+	chart.Draw()
+	return chart.View()
 }
 
 func (m Model) memoryPage() string {
 	x := m.Metrics.Memory
 	var b strings.Builder
 
-	b.WriteString(styl.SectionStyle.Render("MEMORY DETAILS"))
+	b.WriteString(styl.SectionStyle.Render("MEMORY UTILIZATION"))
 	b.WriteString("\n\n")
 
 	b.WriteString(fmt.Sprintf("%s: %.2f%%\n",
 		styl.KeyStyle.Render("RAM Usage"), x.UsagePercent))
-	b.WriteString(sparkline(m.memoryHistory))
+	b.WriteString(utilizationChart(m.memoryHistory, maxInt(30, m.width-4), "39").View())
+	b.WriteString("\n")
+	b.WriteString(memoryCompositionChart(x.UsagePercent, x.TotalBytes, x.AvailableBytes, m.width))
 	b.WriteString("\n\n")
 
 	b.WriteString(fmt.Sprintf("%s:      %s\n",
@@ -340,30 +478,21 @@ func (m Model) memoryPage() string {
 
 func (m Model) diskPage() string {
 	var b strings.Builder
-	b.WriteString(styl.SectionStyle.Render("DISK VOLUMES"))
+	b.WriteString(styl.SectionStyle.Render("DISK ACTIVITY · LAST 60 SAMPLES"))
+	b.WriteString("\n")
+	b.WriteString(dualRateChart(m.diskReadHistory, m.diskWriteHistory, maxInt(30, m.width-4), 8, "Read", "Write", "39", "214"))
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Render("Read MB/s") + "   " +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("Write MB/s"))
+	b.WriteString("\n\n")
+	b.WriteString(styl.SectionStyle.Render("VOLUME UTILIZATION"))
 	b.WriteString("\n")
 
 	if len(m.Metrics.Disks) == 0 {
 		return b.String() + "No disk metrics available."
 	}
 
-	for i, d := range m.Metrics.Disks {
-		marker := "  "
-
-		line := fmt.Sprintf("%-24s %6.2f%%  %s / %s",
-			truncate(d.Mountpoint, 24),
-			d.UsagePercent,
-			bytesHuman(d.UsedBytes),
-			bytesHuman(d.TotalBytes),
-		)
-
-		if i == m.selectedDisk {
-			marker = "> "
-			line = styl.SelectedItemStyle.Width(m.width - 2).Render(line)
-		}
-
-		b.WriteString(marker + line + "\n")
-	}
+	b.WriteString(diskUsageChart(m.Metrics.Disks, m.selectedDisk, m.width))
 
 	if m.selectedDisk >= 0 && m.selectedDisk < len(m.Metrics.Disks) {
 		d := m.Metrics.Disks[m.selectedDisk]
@@ -409,87 +538,102 @@ func (m Model) diskPage() string {
 }
 
 func (m Model) networkPage() string {
-	var b strings.Builder
 	ns := m.Metrics.Networks
+	var summary strings.Builder
+	summary.WriteString(styl.SectionStyle.Render("NETWORK INTERFACES"))
+	summary.WriteString("\n")
+	summary.WriteString(fmt.Sprintf("Total ↓ %s/s     Total ↑ %s/s\n\n",
+		rateHuman(totalDownload(ns)), rateHuman(totalUpload(ns))))
+	if len(ns) == 0 {
+		return summary.String() + "No network interfaces available."
+	}
 
-	b.WriteString(styl.SectionStyle.Render("NETWORK INTERFACES"))
-	b.WriteString("\n")
+	selected := m.selectedNetwork
+	if selected < 0 || selected >= len(ns) {
+		selected = 0
+	}
+	network := ns[selected]
+	history := m.networkHistory[network.Interface]
+	leftWidth := maxInt(24, m.width/3-2)
+	rightWidth := maxInt(34, m.width-leftWidth-8)
+	list := networkInterfaceList(ns, selected, m.networkListOffset, networkListCapacity(m.height), leftWidth-4)
+	detail := networkSelectedPanel(network, history, rightWidth-4)
 
-	b.WriteString(fmt.Sprintf("%s: %s/s    %s: %s/s\n\n",
-		styl.KeyStyle.Render("Total Download"), rateHuman(totalDownload(ns)),
-		styl.KeyStyle.Render("Total Upload"), rateHuman(totalUpload(ns))))
+	if m.width >= 100 {
+		panels := lipgloss.JoinHorizontal(lipgloss.Top,
+			styl.PanelStyle.Width(leftWidth).Render(list),
+			styl.PanelStyle.Width(rightWidth).Render(detail),
+		)
+		summary.WriteString(panels)
+	} else {
+		summary.WriteString(styl.PanelStyle.Width(maxInt(24, m.width-4)).Render(list))
+		summary.WriteString("\n")
+		summary.WriteString(styl.PanelStyle.Width(maxInt(24, m.width-4)).Render(detail))
+	}
+	summary.WriteString("\n\n")
+	summary.WriteString(styl.MutedStyle.Render("Use ↑/↓ to select an interface."))
+	return summary.String()
+}
 
-	b.WriteString(fmt.Sprintf("  %-14s %-14s %-14s %s\n",
-		styl.KeyStyle.Render("INTERFACE"),
-		styl.KeyStyle.Render("DOWNLOAD"),
-		styl.KeyStyle.Render("UPLOAD"),
-		styl.KeyStyle.Render("STATUS")))
-
-	for i, n := range ns {
-		marker := "  "
-		if i == m.selectedNetwork {
-			marker = "> "
-		}
-
-		status := "DOWN"
+func networkInterfaceList(interfaces []metrics.Network, selected, offset, capacity, width int) string {
+	var b strings.Builder
+	b.WriteString(styl.SectionStyle.Render("INTERFACE  ↓ RX / ↑ TX"))
+	b.WriteString("\n\n")
+	start := minInt(maxInt(0, offset), maxInt(0, len(interfaces)-capacity))
+	end := minInt(len(interfaces), start+capacity)
+	if start > 0 {
+		b.WriteString(styl.MutedStyle.Render(fmt.Sprintf("↑ %d more", start)))
+		b.WriteString("\n")
+	}
+	for i := start; i < end; i++ {
+		n := interfaces[i]
+		status := lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render("DOWN")
 		if n.IsUp {
-			status = "UP"
+			status = lipgloss.NewStyle().Foreground(lipgloss.Color("46")).Bold(true).Render("UP")
 		}
-
-		line := fmt.Sprintf("%-14s %-14s %-14s %s",
-			n.Interface,
-			rateHuman(n.DownloadBytesPerSecond),
-			rateHuman(n.UploadBytesPerSecond),
-			status)
-
-		if i == m.selectedNetwork {
-			line = styl.SelectedItemStyle.Width(m.width - 2).Render(line)
+		row := fmt.Sprintf("%-12s %s\n↓ %-10s  ↑ %s",
+			truncate(n.Interface, 12), status,
+			rateHuman(n.DownloadBytesPerSecond), rateHuman(n.UploadBytesPerSecond))
+		style := lipgloss.NewStyle().Width(maxInt(12, width)).Padding(0, 1)
+		if i == selected {
+			style = styl.SelectedItemStyle.Width(maxInt(12, width))
 		}
-
-		b.WriteString(marker + line + "\n")
+		b.WriteString(style.Render(row))
+		if i+1 < end {
+			b.WriteString("\n\n")
+		}
 	}
-
-	if m.selectedNetwork >= 0 && m.selectedNetwork < len(ns) {
-		n := ns[m.selectedNetwork]
-
+	if end < len(interfaces) {
 		b.WriteString("\n")
-		b.WriteString(styl.SectionStyle.Render("SELECTED INTERFACE"))
-		b.WriteString("\n")
-
-		b.WriteString(fmt.Sprintf("%s: %s   %s: %t\n",
-			styl.KeyStyle.Render("Name"), n.Interface,
-			styl.KeyStyle.Render("Status"), n.IsUp))
-
-		b.WriteString(fmt.Sprintf("%s: %s   %s: %s\n",
-			styl.KeyStyle.Render("Bytes Received"), bytesHuman(n.BytesReceived),
-			styl.KeyStyle.Render("Bytes Sent"), bytesHuman(n.BytesSent)))
-
-		b.WriteString(fmt.Sprintf("%s: %s/s   %s: %s/s\n",
-			styl.KeyStyle.Render("Download"), rateHuman(n.DownloadBytesPerSecond),
-			styl.KeyStyle.Render("Upload"), rateHuman(n.UploadBytesPerSecond)))
-
-		b.WriteString(fmt.Sprintf("%s: %.2f   %s: %.2f\n",
-			styl.KeyStyle.Render("Packets Received/s"), n.PacketsReceivedPerSecond,
-			styl.KeyStyle.Render("Packets Sent/s"), n.PacketsSentPerSecond))
-
-		b.WriteString(fmt.Sprintf("%s: %d / %d   %s: %d / %d\n",
-			styl.KeyStyle.Render("Errors In/Out"), n.ErrorsIn, n.ErrorsOut,
-			styl.KeyStyle.Render("Drops In/Out"), n.DropsIn, n.DropsOut))
+		b.WriteString(styl.MutedStyle.Render(fmt.Sprintf("↓ %d more", len(interfaces)-end)))
 	}
+	return b.String()
+}
 
+func networkSelectedPanel(n metrics.Network, history networkRateHistory, width int) string {
+	var b strings.Builder
+	b.WriteString(styl.SectionStyle.Render("SELECTED INTERFACE"))
 	b.WriteString("\n")
-	b.WriteString(styl.SectionStyle.Render("TRAFFIC HISTORY (AGGREGATE)"))
+	status := lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Bold(true).Render("DOWN")
+	if n.IsUp {
+		status = lipgloss.NewStyle().Foreground(lipgloss.Color("46")).Bold(true).Render("UP")
+	}
+	b.WriteString(fmt.Sprintf("%s  %s\n\n", styl.TitleStyle.Render(n.Interface), status))
+	b.WriteString(styl.MutedStyle.Render("THROUGHPUT · LAST 60 SAMPLES"))
 	b.WriteString("\n")
-
-	b.WriteString(styl.KeyStyle.Render("Download KB/s") + "  " +
-		sparkline(m.downloadHistory) + "\n")
-
-	b.WriteString(styl.KeyStyle.Render("Upload KB/s") + "    " +
-		sparkline(m.uploadHistory) + "\n")
-
+	b.WriteString(dualRateChart(history.download, history.upload, maxInt(30, width), 9, "Download", "Upload", "46", "201"))
 	b.WriteString("\n")
-	b.WriteString(styl.MutedStyle.Render("Use ↑/↓ to select an interface."))
-
+	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("46")).Render("↓ Download  ") +
+		lipgloss.NewStyle().Foreground(lipgloss.Color("201")).Render("↑ Upload") + "  " + styl.MutedStyle.Render("KB/s"))
+	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("↓ %s/s    ↑ %s/s\n",
+		rateHuman(n.DownloadBytesPerSecond), rateHuman(n.UploadBytesPerSecond)))
+	b.WriteString(fmt.Sprintf("Received %s    Sent %s\n",
+		bytesHuman(n.BytesReceived), bytesHuman(n.BytesSent)))
+	b.WriteString(fmt.Sprintf("Packets/s  ↓ %.1f    ↑ %.1f\n",
+		n.PacketsReceivedPerSecond, n.PacketsSentPerSecond))
+	b.WriteString(fmt.Sprintf("Errors  ↓ %d   ↑ %d\nDrops  ↓ %d   ↑ %d",
+		n.ErrorsIn, n.ErrorsOut, n.DropsIn, n.DropsOut))
 	return b.String()
 }
 
@@ -676,6 +820,13 @@ func truncate(s string, n int) string {
 
 func maxInt(a, b int) int {
 	if a > b {
+		return a
+	}
+	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
 		return a
 	}
 	return b

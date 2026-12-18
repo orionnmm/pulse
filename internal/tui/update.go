@@ -61,6 +61,9 @@ func (bm BaseModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return bm, cmd
 
+	case tea.WindowSizeMsg:
+		bm.width = msg.Width
+		bm.height = msg.Height
 	}
 	var cmd1, cmd2 tea.Cmd
 	bm.server, cmd1 = bm.server.Update(msg)
